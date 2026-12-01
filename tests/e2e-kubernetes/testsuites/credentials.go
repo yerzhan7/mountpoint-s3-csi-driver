@@ -103,6 +103,17 @@ func determineEksPodsServicePrincipal() string {
 	}
 }
 
+// eksPodIdentityAvailable returns false if EKS_POD_IDENTITY_AVAILABLE is "false", e.g. in regions without EKS Auth.
+func eksPodIdentityAvailable() bool {
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("EKS_POD_IDENTITY_AVAILABLE")), "false")
+}
+
+func skipIfEKSPodIdentityUnavailable() {
+	if !eksPodIdentityAvailable() {
+		Skip("EKS Pod Identity is not available (EKS_POD_IDENTITY_AVAILABLE=false), skipping EKS Pod Identity tests")
+	}
+}
+
 func InitS3CSICredentialsTestSuite() storageframework.TestSuite {
 	return &s3CSICredentialsTestSuite{
 		tsInfo: storageframework.TestSuiteInfo{
@@ -333,7 +344,7 @@ func (t *s3CSICredentialsTestSuite) DefineTests(driver storageframework.TestDriv
 			sa := csiDriverServiceAccount(ctx, f)
 			overrideServiceAccountRole(ctx, f, sa, driverBaselineIRSARoleARN)
 
-			if eksPodIdentityAgentDaemonSetForCluster(ctx, f) != nil {
+			if eksPodIdentityAvailable() && eksPodIdentityAgentDaemonSetForCluster(ctx, f) != nil {
 				deletePodIdentityAssociations(ctx, sa)
 			}
 
@@ -489,6 +500,7 @@ func (t *s3CSICredentialsTestSuite) DefineTests(driver storageframework.TestDriv
 
 			Context("EKS Pod Identity", Ordered, func() {
 				BeforeAll(func(ctx context.Context) {
+					skipIfEKSPodIdentityUnavailable()
 					if eksPodIdentityAgentDaemonSet == nil {
 						Skip("EKS Pod Identity Agent is not configured, skipping EKS Pod Identity tests")
 					}
@@ -735,6 +747,7 @@ func (t *s3CSICredentialsTestSuite) DefineTests(driver storageframework.TestDriv
 				})
 
 				It("should not use csi driver's service account EKS tokens", func(ctx context.Context) {
+					skipIfEKSPodIdentityUnavailable()
 					if eksPodIdentityAgentDaemonSet == nil {
 						Skip("EKS Pod Identity Agent is not configured, skipping test")
 					}
@@ -813,6 +826,7 @@ func (t *s3CSICredentialsTestSuite) DefineTests(driver storageframework.TestDriv
 
 			Context("EKS Pod Identity", Ordered, func() {
 				BeforeEach(func(ctx context.Context) {
+					skipIfEKSPodIdentityUnavailable()
 					if eksPodIdentityAgentDaemonSet == nil {
 						Skip("EKS Pod Identity Agent is not configured, skipping EKS Pod Identity tests")
 					}
@@ -938,6 +952,7 @@ func (t *s3CSICredentialsTestSuite) DefineTests(driver storageframework.TestDriv
 					if oidcProvider == "" {
 						Skip("OIDC provider is not configured, skipping tests of IRSA and EKS Pod Identity in combination")
 					}
+					skipIfEKSPodIdentityUnavailable()
 					if eksPodIdentityAgentDaemonSet == nil {
 						Skip("EKS Pod Identity Agent is not configured, skipping tests of IRSA and EKS Pod Identity in combination")
 					}
